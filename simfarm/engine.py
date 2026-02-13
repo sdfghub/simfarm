@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from pint import Quantity
 
-from .dsl import safe_eval
+from .dsl import DecisionContext, DecisionRequired, safe_eval
 from .checkpoint import Checkpoint, ResumePoint
 from .snapshot import ProgramSnapshot
 from .units import build_unit_registry
@@ -16,6 +16,7 @@ class StopReason:
     type: str
     indicator: Optional[str] = None
     value: Optional[float] = None
+    decision_id: Optional[str] = None
 
 
 @dataclass
@@ -59,6 +60,7 @@ class Engine:
         self,
         log_fn=None,
         resume: Checkpoint | None = None,
+        mode: str = "auto",
         checkpoint_cb=None,
         checkpoint_every: str = "round",
         pause_on_checkpoint: bool = False,
@@ -73,6 +75,10 @@ class Engine:
         snapshots: List[Snapshot] = []
         params = self._build_params(run_data.get("params", {}))
         resume_point = resume.next_point if resume else None
+        decisions = dict(self.snapshot.decisions or {})
+        if resume and resume.decisions:
+            decisions.update(resume.decisions)
+        decisions_ctx = DecisionContext(mode=mode, values=decisions)
         if resume:
             for k, v in resume.values.items():
                 if k in state:
@@ -93,30 +99,45 @@ class Engine:
             if not checkpoint_cb:
                 return
             values = {k: v.magnitude for k, v in state.items()}
-            cp = Checkpoint(next_point=next_point, values=values)
+            cp = Checkpoint(next_point=next_point, values=values, decisions=decisions)
             checkpoint_cb(cp, reason)
             if pause_on_checkpoint:
                 raise StopIteration
 
         steps = self.program.get("steps", [])
+        current_ctx = {
+            "round": 0,
+            "step_id": None,
+            "process_id": None,
+            "step_idx": 0,
+            "process_idx": 0,
+        }
 
         last_round_idx = 0
         try:
             for round_idx in range(1, rounds + 1):
                 last_round_idx = round_idx
                 log(f"round {round_idx}")
-                program_locals = self._eval_locals(self.program.get("locals", []), state, params, {})
+                program_locals = self._eval_locals(
+                    self.program.get("locals", []), state, params, {}, decisions_ctx
+                )
                 for step_idx, step in enumerate(steps):
+                    current_ctx["round"] = round_idx
+                    current_ctx["step_id"] = step.get("id", "<unnamed>")
+                    current_ctx["step_idx"] = step_idx
+                    decisions_ctx.set_context(round_idx, current_ctx["step_id"], "")
                     log(f"  step {step.get('id', '<unnamed>')}")
                     deltas: Dict[str, Quantity] = {}
-                    step_locals = self._eval_locals(step.get("locals", []), state, params, program_locals)
+                    step_locals = self._eval_locals(
+                        step.get("locals", []), state, params, program_locals, decisions_ctx
+                    )
                     step_when = step.get("when")
                     if step_when:
                         variables = {k: v for k, v in state.items()}
                         variables.update(params)
                         variables.update(program_locals)
                         variables.update(step_locals)
-                        cond = safe_eval(step_when, variables, self.ureg)
+                        cond = safe_eval(step_when, variables, self.ureg, decisions=decisions_ctx)
                         if not isinstance(cond, bool):
                             raise ValueError(f"Step 'when' must evaluate to boolean: {step_when}")
                         if not cond:
@@ -127,6 +148,9 @@ class Engine:
                         log(f"    step when: {step_when} -> True")
 
                     for process_idx, process in enumerate(step.get("processes", [])):
+                        current_ctx["process_id"] = process.get("id", "<unnamed>")
+                        current_ctx["process_idx"] = process_idx
+                        decisions_ctx.set_context(round_idx, current_ctx["step_id"], current_ctx["process_id"])
                         if "use" in process:
                             log(f"    process {process.get('id','<unnamed>')} (uses: {process.get('use')})")
                         else:
@@ -138,13 +162,16 @@ class Engine:
                                 state,
                                 params,
                                 {},
+                                decisions_ctx,
                             )
                             log(f"      params: {bound_vals}")
                         elif process.get("params"):
                             log(f"      params: {process.get('params')}")
                         if resume_active and not should_run_outer(round_idx, step_idx, process_idx):
                             continue
-                        process_locals = self._eval_locals(process.get("locals", []), state, params, step_locals)
+                        process_locals = self._eval_locals(
+                            process.get("locals", []), state, params, step_locals, decisions_ctx
+                        )
                         when_expr = process.get("when")
                         if when_expr:
                             variables = {k: v for k, v in state.items()}
@@ -152,7 +179,7 @@ class Engine:
                             variables.update(program_locals)
                             variables.update(step_locals)
                             variables.update(process_locals)
-                            cond = safe_eval(when_expr, variables, self.ureg)
+                            cond = safe_eval(when_expr, variables, self.ureg, decisions=decisions_ctx)
                             if not isinstance(cond, bool):
                                 raise ValueError(f"Process 'when' must evaluate to boolean: {when_expr}")
                             if not cond:
@@ -173,6 +200,7 @@ class Engine:
                                 process_idx,
                                 resume_active,
                                 resume_point,
+                                decisions_ctx,
                             )
                             resume_active = False
                             if checkpoint_every == "subprocess" and last_sub is not None:
@@ -194,7 +222,7 @@ class Engine:
                             variables.update(program_locals)
                             variables.update(step_locals)
                             variables.update(process_locals)
-                            result = safe_eval(expr, variables, self.ureg)
+                            result = safe_eval(expr, variables, self.ureg, decisions=decisions_ctx)
 
                             if not isinstance(result, Quantity):
                                 raise ValueError(f"Expression must return a quantity: {expr}")
@@ -242,6 +270,34 @@ class Engine:
                 "snapshots": snapshots,
                 "stop_reason": StopReason(type="paused"),
                 "round": last_round_idx,
+            }
+        except DecisionRequired as dec:
+            snapshots.append(self._snapshot(last_round_idx or 1, state))
+            pending = {
+                "id": dec.decision_id,
+                "kind": dec.kind,
+                "options": dec.options,
+                "default": dec.default,
+                "context": current_ctx,
+            }
+            if checkpoint_cb:
+                cp = Checkpoint(
+                    next_point=ResumePoint(
+                        round=current_ctx["round"] or 1,
+                        step=current_ctx["step_idx"],
+                        process=current_ctx["process_idx"],
+                    ),
+                    values={k: v.magnitude for k, v in state.items()},
+                    decisions=decisions,
+                    pending_decision=pending,
+                )
+                checkpoint_cb(cp, "decision_required")
+            return {
+                "snapshots": snapshots,
+                "stop_reason": StopReason(type="decision_required", decision_id=dec.decision_id),
+                "pending_decision": pending,
+                "round": last_round_idx or 1,
+                "decisions": decisions,
             }
 
         return {
@@ -301,12 +357,19 @@ class Engine:
         process_idx: int,
         resume_active: bool,
         resume_point: ResumePoint | None,
+        decisions_ctx: DecisionContext,
     ) -> ResumePoint | None:
         expanded = self._expand_subsystem(process)
         subsystem = expanded["program"]
         bound = expanded["bound"]
 
-        bound_values = self._build_bound_values(bound, state, params, {**parent_process_locals, **parent_step_locals})
+        bound_values = self._build_bound_values(
+            bound,
+            state,
+            params,
+            {**parent_process_locals, **parent_step_locals},
+            decisions_ctx,
+        )
 
         steps = subsystem.get("steps", [])
         last_checkpoint: ResumePoint | None = None
@@ -327,6 +390,7 @@ class Engine:
             state,
             params,
             {**parent_process_locals, **parent_step_locals, **bound_values},
+            decisions_ctx,
         )
         for sub_step_idx, step in enumerate(steps):
             log(f"      used step {step.get('id', '<unnamed>')}")
@@ -335,7 +399,9 @@ class Engine:
                 state,
                 params,
                 {**parent_process_locals, **parent_step_locals, **bound_values, **process_locals},
+                decisions_ctx,
             )
+            decisions_ctx.set_context(round_idx, step.get("id", "<unnamed>"), "")
             step_when = step.get("when")
             if step_when:
                 variables = {k: v for k, v in state.items()}
@@ -345,7 +411,7 @@ class Engine:
                 variables.update(bound_values)
                 variables.update(process_locals)
                 variables.update(step_locals)
-                cond = safe_eval(step_when, variables, self.ureg)
+                cond = safe_eval(step_when, variables, self.ureg, decisions=decisions_ctx)
                 if not isinstance(cond, bool):
                     raise ValueError(f"Step 'when' must evaluate to boolean: {step_when}")
                 if not cond:
@@ -356,6 +422,9 @@ class Engine:
                 log(f"        step when: {step_when} -> True")
             for sub_proc_idx, subproc in enumerate(step.get("processes", [])):
                 log(f"        used process {subproc.get('id','<unnamed>')}")
+                decisions_ctx.set_context(
+                    round_idx, step.get("id", "<unnamed>"), subproc.get("id", "<unnamed>")
+                )
                 if resume_active and not should_run_sub(sub_step_idx, sub_proc_idx):
                     continue
                 sub_when = subproc.get("when")
@@ -367,7 +436,7 @@ class Engine:
                     variables.update(bound_values)
                     variables.update(process_locals)
                     variables.update(step_locals)
-                    cond = safe_eval(sub_when, variables, self.ureg)
+                    cond = safe_eval(sub_when, variables, self.ureg, decisions=decisions_ctx)
                     if not isinstance(cond, bool):
                         raise ValueError(f"Process 'when' must evaluate to boolean: {sub_when}")
                     if not cond:
@@ -391,6 +460,7 @@ class Engine:
                         process_idx,
                         resume_active,
                         resume_point,
+                        decisions_ctx,
                     )
                     resume_active = False
                     continue
@@ -406,7 +476,7 @@ class Engine:
                     variables.update(bound_values)
                     variables.update(process_locals)
                     variables.update(step_locals)
-                    result = safe_eval(expr, variables, self.ureg)
+                    result = safe_eval(expr, variables, self.ureg, decisions=decisions_ctx)
 
                     if not isinstance(result, Quantity):
                         raise ValueError(f"Expression must return a quantity: {expr}")
@@ -449,6 +519,7 @@ class Engine:
         state: Dict[str, Quantity],
         params: Dict[str, Any],
         parent_locals: Dict[str, Any],
+        decisions_ctx: DecisionContext,
     ) -> Dict[str, Any]:
         out: Dict[str, Any] = {}
         env = {k: v for k, v in state.items()}
@@ -458,7 +529,7 @@ class Engine:
             if ref in self._indicator_specs:
                 out[name] = state[ref]
             else:
-                out[name] = safe_eval(ref, env, self.ureg)
+                out[name] = safe_eval(ref, env, self.ureg, decisions=decisions_ctx)
             env[name] = out[name]
         return out
 
@@ -479,6 +550,7 @@ class Engine:
         state: Dict[str, Quantity],
         params: Dict[str, Any],
         parent_locals: Dict[str, Any],
+        decisions_ctx: DecisionContext,
     ) -> Dict[str, Any]:
         if not locals_spec:
             return {}
@@ -489,7 +561,7 @@ class Engine:
         for item in locals_spec:
             name = item["id"]
             expr = item["expression"]
-            val = safe_eval(expr, env, self.ureg)
+            val = safe_eval(expr, env, self.ureg, decisions=decisions_ctx)
             out[name] = val
             env[name] = val
         return out

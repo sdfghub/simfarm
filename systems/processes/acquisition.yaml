@@ -18,9 +18,7 @@ program:
     - id: order_quantity
       expression: "required_stock - stock"
     - id: existing_supplier
-      expression: "rand(0, 1) > 0.5"
-    - id: supplier_requires_contracting
-      expression: "rand(0, 1) > 0.5"
+      expression: "decision_bool_invocation('acquisition.existing_supplier')"
   steps:
     - id: identify_scope
       label: "Identify acquisition scope"
@@ -53,7 +51,7 @@ program:
           label: "New supplier"
           use: new_supplier
           params:
-            supplier_requires_contracting_expr: "supplier_requires_contracting"
+            supplier_requires_contracting_expr: "decision_bool_invocation('acquisition.supplier_requires_contracting')"
 
     - id: create_supplier_order
       label: "Create supplier order"

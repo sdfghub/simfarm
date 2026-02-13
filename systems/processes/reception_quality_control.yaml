@@ -10,7 +10,7 @@ program:
       type: number
   locals:
     - id: quality_ok
-      expression: "rand(0, 1) >= 0"
+      expression: "decision_bool_invocation('reception_quality_control.quality_ok')"
   steps:
     - id: quality_check
       label: "Quality control"

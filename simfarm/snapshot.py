@@ -16,6 +16,7 @@ class ProgramSnapshot:
     indicators: List[Dict[str, Any]]
     params: Dict[str, Any]
     initial_values: Dict[str, Any]
+    decisions: Dict[str, Any]
     checkpoint: Optional[Checkpoint] = None
 
 
@@ -30,6 +31,7 @@ def build_snapshot(
     indicators = indicators_data.get("indicators", [])
     params = run_data.get("params", {})
     initial_values = run_data.get("initial_values", {})
+    decisions = run_data.get("decisions", {})
     return ProgramSnapshot(
         version="1.0",
         program=program,
@@ -37,6 +39,7 @@ def build_snapshot(
         indicators=indicators,
         params=params,
         initial_values=initial_values,
+        decisions=decisions,
         checkpoint=checkpoint,
     )
 
@@ -49,6 +52,7 @@ def save_snapshot(path: str, snapshot: ProgramSnapshot) -> None:
         "indicators": snapshot.indicators,
         "params": snapshot.params,
         "initial_values": snapshot.initial_values,
+        "decisions": snapshot.decisions,
     }
     if snapshot.checkpoint:
         data["checkpoint"] = {
@@ -93,5 +97,6 @@ def load_snapshot(path: str) -> ProgramSnapshot:
         indicators=data.get("indicators", []),
         params=data.get("params", {}),
         initial_values=data.get("initial_values", {}),
+        decisions=data.get("decisions", {}),
         checkpoint=checkpoint,
     )

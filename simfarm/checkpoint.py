@@ -19,6 +19,8 @@ class ResumePoint:
 class Checkpoint:
     next_point: ResumePoint
     values: Dict[str, float]
+    decisions: Dict[str, Any] | None = None
+    pending_decision: Dict[str, Any] | None = None
 
 
 def load_checkpoint(path: str) -> Checkpoint:
@@ -32,7 +34,12 @@ def load_checkpoint(path: str) -> Checkpoint:
         sub_step=rp.get("sub_step"),
         sub_process=rp.get("sub_process"),
     )
-    return Checkpoint(next_point=next_point, values=data["values"])
+    return Checkpoint(
+        next_point=next_point,
+        values=data["values"],
+        decisions=data.get("decisions"),
+        pending_decision=data.get("pending_decision"),
+    )
 
 
 def save_checkpoint(path: str, checkpoint: Checkpoint) -> None:
@@ -44,6 +51,10 @@ def save_checkpoint(path: str, checkpoint: Checkpoint) -> None:
         },
         "values": checkpoint.values,
     }
+    if checkpoint.decisions is not None:
+        data["decisions"] = checkpoint.decisions
+    if checkpoint.pending_decision is not None:
+        data["pending_decision"] = checkpoint.pending_decision
     if checkpoint.next_point.sub_step is not None:
         data["next"]["sub_step"] = checkpoint.next_point.sub_step
     if checkpoint.next_point.sub_process is not None:
