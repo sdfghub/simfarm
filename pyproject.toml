@@ -1,0 +1,20 @@
+[tool.poetry]
+name = "simfarm"
+version = "0.1.0"
+description = "Simulation game core"
+authors = ["Bogdan <bogdan@example.com>"]
+packages = [{ include = "simfarm" }]
+
+[tool.poetry.dependencies]
+python = ">=3.10,<4.0"
+pint = "^0.23"
+PyYAML = "^6.0"
+
+[tool.poetry.scripts]
+simfarm = "simfarm.cli:main"
+simfarm-validate = "simfarm.validate_cli:main"
+simfarm-snapshot = "simfarm.snapshot_builder:main"
+
+[build-system]
+requires = ["poetry-core>=1.8.0"]
+build-backend = "poetry.core.masonry.api"

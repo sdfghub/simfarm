@@ -1,0 +1,43 @@
+# new_supplier.yaml
+version: "1.0"
+program:
+  id: new_supplier
+  label: "New supplier"
+  params:
+    - id: supplier_requires_contracting
+      type: number
+  locals:
+    - id: requires_contracting
+      expression: "supplier_requires_contracting"
+  steps:
+    - id: request_offers
+      label: "Request offers from suppliers"
+      processes:
+        - id: request_offers_log
+          label: "Request offers from suppliers"
+          log_only: true
+    - id: evaluate_offers
+      label: "Evaluate minimum 3 offers"
+      processes:
+        - id: evaluate_offers_log
+          label: "Evaluate minimum 3 offers"
+          log_only: true
+    - id: supplier_selection
+      label: "Supplier selection"
+      processes:
+        - id: supplier_selection_log
+          label: "Supplier selection"
+          log_only: true
+    - id: supplier_contracting
+      label: "Supplier contracting"
+      when: "requires_contracting"
+      processes:
+        - id: contracting
+          label: "Supplier contracting"
+          use: supplier_contracting
+    - id: finalize_supplier_selection
+      label: "Finalize supplier selection"
+      processes:
+        - id: finalize_log
+          label: "Finalize supplier selection"
+          log_only: true

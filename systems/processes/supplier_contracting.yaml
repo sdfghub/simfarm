@@ -1,0 +1,24 @@
+# supplier_contracting.yaml
+version: "1.0"
+program:
+  id: supplier_contracting
+  label: "Supplier contracting"
+  steps:
+    - id: contract_drafting
+      label: "Contract drafting"
+      processes:
+        - id: drafting_log
+          label: "Contract drafting"
+          log_only: true
+    - id: contract_review
+      label: "Contract draft review and approval"
+      processes:
+        - id: review_log
+          label: "Contract draft review and approval"
+          log_only: true
+    - id: contract_signing
+      label: "Contract signing"
+      processes:
+        - id: signing_log
+          label: "Contract signing"
+          log_only: true

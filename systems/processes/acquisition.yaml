@@ -1,0 +1,110 @@
+# acquisition.yaml
+version: "1.0"
+program:
+  id: acquisition
+  label: "Acquisition"
+  params:
+    - id: stock
+      type: indicator
+    - id: money
+      type: indicator
+    - id: qty
+      type: number
+    - id: price
+      type: number
+  locals:
+    - id: required_stock
+      expression: "qty"
+    - id: order_quantity
+      expression: "required_stock - stock"
+    - id: existing_supplier
+      expression: "rand(0, 1) > 0.5"
+    - id: supplier_requires_contracting
+      expression: "rand(0, 1) > 0.5"
+  steps:
+    - id: identify_scope
+      label: "Identify acquisition scope"
+      processes:
+        - id: identify_scope_log
+          label: "Identify acquisition scope"
+          log_only: true
+
+    - id: create_acquisition_list
+      label: "Create acquisition list"
+      when: "order_quantity > 0 * stock"
+      processes:
+        - id: create_acquisition_list_log
+          label: "Create acquisition list"
+          log_only: true
+
+    - id: identify_existing_supplier
+      label: "Identify existing supplier"
+      when: "order_quantity > 0 * stock"
+      processes:
+        - id: identify_existing_supplier_log
+          label: "Identify existing supplier"
+          log_only: true
+
+    - id: new_supplier
+      label: "New supplier"
+      when: "order_quantity > 0 * stock and existing_supplier == False"
+      processes:
+        - id: new_supplier_process
+          label: "New supplier"
+          use: new_supplier
+          params:
+            supplier_requires_contracting_expr: "supplier_requires_contracting"
+
+    - id: create_supplier_order
+      label: "Create supplier order"
+      when: "order_quantity > 0 * stock"
+      processes:
+        - id: create_supplier_order_log
+          label: "Create supplier order"
+          log_only: true
+
+    - id: approve_supplier_order
+      label: "Approve supplier order"
+      when: "order_quantity > 0 * stock"
+      processes:
+        - id: approve_supplier_order_log
+          label: "Approve supplier order"
+          log_only: true
+
+    - id: send_and_follow_order
+      label: "Send and follow order"
+      when: "order_quantity > 0 * stock"
+      processes:
+        - id: send_and_follow_order_log
+          label: "Send and follow order"
+          log_only: true
+
+    - id: reception_and_quality_control
+      label: "Reception and quality control"
+      when: "order_quantity > 0 * stock"
+      processes:
+        - id: reception_quality_control_process
+          label: "Reception and quality control"
+          use: reception_quality_control
+          params:
+            stock_indicator: stock
+            qty_expr: "order_quantity"
+
+    - id: verify_payment_documents
+      label: "Verify payment documents"
+      when: "order_quantity > 0 * stock"
+      processes:
+        - id: verify_payment_documents_log
+          label: "Verify payment documents"
+          log_only: true
+
+    - id: pay_order
+      label: "Pay order"
+      when: "order_quantity > 0 * stock"
+      processes:
+        - id: pay_order_effect
+          label: "Pay order"
+          effects:
+            - indicator: "{money}"
+              expression: "-(order_quantity * {price})"
+              unit: "USD"

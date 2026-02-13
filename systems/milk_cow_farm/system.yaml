@@ -1,0 +1,58 @@
+# system.yaml
+version: "1.0"
+processes: "../processes"
+program:
+  id: milk_cow_farm
+  label: "Milk Cow Farm"
+  params:
+    - id: rounds
+      type: number
+    - id: stop_on_threshold
+      type: bool
+  steps:
+    - id: husbandry
+      label: "Husbandry"
+      processes:
+        - id: milk_production
+          label: "Milk production"
+          effects:
+            - indicator: milk_stock
+              expression: "cows * milk_yield_per_cow"
+              unit: "liter"
+        - id: feed_consumption
+          label: "Feed consumption"
+          effects:
+            - indicator: feed_stock
+              expression: "-(cows * feed_per_cow)"
+              unit: "kg"
+        - id: vet_care
+          label: "Vet care"
+          effects:
+            - indicator: money
+              expression: "-(cows * vet_cost_per_cow)"
+              unit: "USD"
+
+    - id: supplies
+      label: "Supplies"
+      processes:
+        - id: buy_feed
+          label: "Buy feed"
+          when: "feed_stock < (cows * feed_per_cow)"
+          use: acquisition
+          params:
+            stock_indicator: feed_stock
+            money_indicator: money
+            qty_expr: "cows * feed_per_cow"
+            price_indicator: feed_cost
+
+    - id: sales
+      label: "Sales"
+      processes:
+        - id: sell_milk
+          label: "Sell milk"
+          use: sales
+          params:
+            stock_indicator: milk_stock
+            money_indicator: money
+            qty_indicator: milk_sales_volume
+            price_indicator: milk_price

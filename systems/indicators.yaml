@@ -1,0 +1,98 @@
+# indicators.yaml
+version: "1.0"
+units:
+  registry: "pint"
+  system: "SI"
+indicators:
+  - id: money
+    label: "Money"
+    unit: "USD"
+    initial: 50000
+    thresholds:
+      min: 0
+    constraints:
+      non_negative: true
+
+  - id: cows
+    label: "Cows"
+    unit: "cow"
+    initial: 120
+    thresholds:
+      min: 0
+      max: 10000
+    constraints:
+      non_negative: true
+      integer: true
+
+  - id: milk_stock
+    label: "Milk Stock"
+    unit: "liter"
+    initial: 0
+    thresholds:
+      min: 0
+      max: 10000
+    constraints:
+      non_negative: true
+
+  - id: milk_yield_per_cow
+    label: "Milk Yield Per Cow"
+    unit: "liter/cow"
+    initial: 12
+    thresholds:
+      min: 0
+    constraints:
+      non_negative: true
+
+  - id: milk_price
+    label: "Milk Price"
+    unit: "USD/liter"
+    initial: 0.6
+    thresholds:
+      min: 0
+    constraints:
+      non_negative: true
+
+  - id: milk_sales_volume
+    label: "Milk Sales Volume"
+    unit: "liter"
+    initial: 800
+    thresholds:
+      min: 0
+    constraints:
+      non_negative: true
+
+  - id: feed_stock
+    label: "Feed Stock"
+    unit: "kg"
+    initial: 2000
+    thresholds:
+      min: 0
+    constraints:
+      non_negative: true
+
+  - id: feed_per_cow
+    label: "Feed Per Cow"
+    unit: "kg/cow"
+    initial: 15
+    thresholds:
+      min: 0
+    constraints:
+      non_negative: true
+
+  - id: feed_cost
+    label: "Feed Cost"
+    unit: "USD/kg"
+    initial: 0.2
+    thresholds:
+      min: 0
+    constraints:
+      non_negative: true
+
+  - id: vet_cost_per_cow
+    label: "Vet Cost Per Cow"
+    unit: "USD/cow"
+    initial: 2
+    thresholds:
+      min: 0
+    constraints:
+      non_negative: true

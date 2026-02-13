@@ -1,0 +1,30 @@
+# reception_quality_control.yaml
+version: "1.0"
+program:
+  id: reception_quality_control
+  label: "Reception and quality control"
+  params:
+    - id: stock
+      type: indicator
+    - id: qty
+      type: number
+  locals:
+    - id: quality_ok
+      expression: "rand(0, 1) >= 0"
+  steps:
+    - id: quality_check
+      label: "Quality control"
+      processes:
+        - id: quality_check_log
+          label: "Quality control"
+          log_only: true
+    - id: receive_stock
+      label: "Receive stock"
+      when: "quality_ok"
+      stop_on_false: true
+      processes:
+        - id: receive_stock_effect
+          label: "Receive stock"
+          effects:
+            - indicator: "{stock}"
+              expression: "{qty}"

@@ -1,0 +1,33 @@
+# sales.yaml
+version: "1.0"
+program:
+  id: sales
+  label: "Sales"
+  params:
+    - id: stock
+      type: indicator
+    - id: money
+      type: indicator
+    - id: qty
+      type: number
+    - id: price
+      type: number
+  steps:
+    - id: start
+      processes:
+        - id: start_log
+          label: "Start sales"
+          log_only: true
+    - id: sales
+      processes:
+        - id: apply
+          effects:
+            - indicator: "{stock}"
+              expression: "-({qty})"
+            - indicator: "{money}"
+              expression: "{qty} * {price}"
+    - id: end
+      processes:
+        - id: end_log
+          label: "End sales"
+          log_only: true

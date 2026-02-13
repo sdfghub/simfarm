@@ -1,0 +1,20 @@
+# run.yaml
+version: "1.0"
+system: "../system.yaml"
+indicators: "../../indicators.yaml"
+
+params:
+  rounds: 5
+  stop_on_threshold: false
+
+initial_values:
+  money: 3000
+  cows: 120
+  milk_stock: 0
+  milk_yield_per_cow: 12
+  milk_price: 0.6
+  milk_sales_volume: 200
+  feed_stock: 2000
+  feed_per_cow: 150
+  feed_cost: 0.2
+  vet_cost_per_cow: 2
